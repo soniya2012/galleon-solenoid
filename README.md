@@ -3,7 +3,8 @@
 A 2D browser game built with plain HTML, CSS, and JavaScript using a `960x600` HTML5 `<canvas>` with zero external libraries.
 
 ## Current Phase
-- **Title Only**: Renders the animated **GALLEON SOLENOID** title screen on a `960x600` canvas.
+- **Delta-Time Loop & Core States**: Fixed-cap `requestAnimationFrame` delta-time loop (`MAX_DT = 0.033s`) with states `MENU`, `PLAYING`, `PAUSED`, `WIN`, and `LOSE`.
+- **Controls**: `Enter` starts/restarts, `P` pauses/resumes.
 
 ## Project Structure
 - `index.html` — Page shell hosting the `960x600` canvas and script imports.

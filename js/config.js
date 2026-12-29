@@ -5,6 +5,7 @@ const CONFIG = Object.freeze({
   WIDTH: 960,
   HEIGHT: 600,
   MAX_LEVELS: 5,
+  MAX_DT: 0.033,
   COLORS: Object.freeze({
     skyTop: "#081421",
     skyBottom: "#0f2d47",
@@ -12,13 +13,22 @@ const CONFIG = Object.freeze({
     waterBottom: "#071f33",
     title: "#f4d35e",
     titleGlow: "rgba(244, 211, 94, 0.35)",
+    text: "#e6f2ff",
+    muted: "#9ec2da",
     border: "#2b6f94",
     coilCyan: "#4be1ec",
     hull: "#5c3d28",
     hullLight: "#7c5539",
-    sail: "#e8e1cf"
+    sail: "#e8e1cf",
+    overlay: "rgba(7, 17, 27, 0.62)",
+    win: "#5ce1a3",
+    lose: "#ff6b6b"
   }),
-  PHASES: Object.freeze({
-    TITLE: "TITLE"
+  STATES: Object.freeze({
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    WIN: "WIN",
+    LOSE: "LOSE"
   })
 });
