@@ -33,7 +33,10 @@ class Game {
         y,
         width: leverWidth,
         height: leverHeight,
-        active: false
+        active: false,
+        pulseTime: 0,
+        pulseStrength: 0,
+        cooldown: 0
       });
     }
     return levers;
@@ -41,15 +44,30 @@ class Game {
 
   resetLevers() {
     for (let i = 0; i < this.levers.length; i++) {
-      this.levers[i].active = false;
+      const lever = this.levers[i];
+      lever.active = false;
+      lever.pulseTime = 0;
+      lever.pulseStrength = 0;
+      lever.cooldown = 0;
     }
   }
 
-  toggleLever(index) {
+  triggerPulse(index) {
     if (index < 0 || index >= this.levers.length) {
       return;
     }
-    this.levers[index].active = !this.levers[index].active;
+    const lever = this.levers[index];
+    if (lever.cooldown > 0 || lever.pulseTime > 0) {
+      return;
+    }
+    lever.pulseTime = CONFIG.PULSE_DURATION;
+    lever.pulseStrength = 0;
+    lever.cooldown = CONFIG.PULSE_COOLDOWN;
+    lever.active = true;
+  }
+
+  toggleLever(index) {
+    this.triggerPulse(index);
   }
 
   start() {
@@ -177,6 +195,21 @@ class Game {
 
     if (this.state === CONFIG.STATES.PLAYING) {
       this.playTime += dt;
+      for (let i = 0; i < this.levers.length; i++) {
+        const lever = this.levers[i];
+        if (lever.pulseTime > 0) {
+          lever.pulseTime = Math.max(0, lever.pulseTime - dt);
+          const progress = 1 - lever.pulseTime / CONFIG.PULSE_DURATION;
+          lever.pulseStrength = Math.sin(progress * Math.PI);
+          if (lever.pulseTime === 0) {
+            lever.pulseStrength = 0;
+            lever.active = false;
+          }
+        }
+        if (lever.cooldown > 0) {
+          lever.cooldown = Math.max(0, lever.cooldown - dt);
+        }
+      }
     }
   }
 
@@ -315,16 +348,16 @@ class Game {
       ctx.fillStyle = "#0e151a";
       ctx.fillRect(cx - 7, topY + 6, 14, housingH - 12);
 
-      // Moving pin-lock bolt (retracts up when energized)
-      const pinOffset = lever.active ? -10 : 4;
-      ctx.fillStyle = lever.active ? COLORS.win : "#d9b45a";
+      // Moving pin-lock bolt (moves out and back with pulseStrength)
+      const pinOffset = 4 - lever.pulseStrength * 16;
+      ctx.fillStyle = lever.pulseStrength > 0.15 ? COLORS.win : "#d9b45a";
       ctx.fillRect(cx - 5, topY + 10 + pinOffset, 10, 22);
       ctx.strokeStyle = "#1a1f24";
       ctx.lineWidth = 1;
       ctx.strokeRect(cx - 5, topY + 10 + pinOffset, 10, 22);
 
       // Small keyhole indicator dot
-      ctx.fillStyle = lever.active ? COLORS.win : "#ff6b6b";
+      ctx.fillStyle = lever.pulseStrength > 0.15 ? COLORS.win : "#ff6b6b";
       ctx.beginPath();
       ctx.arc(cx, topY + 4, 3, 0, Math.PI * 2);
       ctx.fill();
@@ -357,10 +390,18 @@ class Game {
       ctx.lineTo(cx, topY - 12);
       ctx.stroke();
 
-      // Glow when energized
-      if (lever.active) {
+      // Glow and magnetic pulse ring when firing
+      if (lever.pulseStrength > 0.01) {
         ctx.shadowColor = COLORS.coilCyan;
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = 16 * lever.pulseStrength;
+        ctx.save();
+        ctx.strokeStyle = `rgba(75, 225, 236, ${0.65 * lever.pulseStrength})`;
+        ctx.lineWidth = 2.5;
+        const ringRadius = 18 + lever.pulseStrength * 28;
+        ctx.beginPath();
+        ctx.arc(cx, topY + bodyH / 2, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Iron core inside solenoid
@@ -443,13 +484,29 @@ class Game {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(cx - 5, lever.y + 12, 10, lever.height - 34);
 
-      // Lever handle knob
-      const handleY = lever.active ? lever.y + 20 : lever.y + lever.height - 28;
-      ctx.fillStyle = lever.active ? COLORS.coilCyan : "#b08a46";
+      // Lever handle knob (moves up and back with pulseStrength)
+      const restY = lever.y + lever.height - 28;
+      const topHandleY = lever.y + 20;
+      const handleY = restY - (restY - topHandleY) * lever.pulseStrength;
+      ctx.fillStyle = lever.pulseStrength > 0.15 ? COLORS.coilCyan : "#b08a46";
       ctx.fillRect(cx - 16, handleY - 5, 32, 10);
-      ctx.strokeStyle = lever.active ? "#d7fcff" : "#5e4621";
+      ctx.strokeStyle = lever.pulseStrength > 0.15 ? "#d7fcff" : "#5e4621";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(cx - 16, handleY - 5, 32, 10);
+
+      // 0.3s cooldown bar
+      if (lever.cooldown > 0) {
+        const ratio = lever.cooldown / CONFIG.PULSE_COOLDOWN;
+        ctx.fillStyle = "rgba(75, 225, 236, 0.25)";
+        ctx.fillRect(lever.x + 8, lever.y + lever.height - 19, lever.width - 16, 4);
+        ctx.fillStyle = COLORS.coilCyan;
+        ctx.fillRect(
+          lever.x + 8,
+          lever.y + lever.height - 19,
+          (lever.width - 16) * ratio,
+          4
+        );
+      }
 
       // Label (1-6)
       ctx.fillStyle = lever.active ? COLORS.title : COLORS.text;
