@@ -60,6 +60,9 @@ class Game {
     this.levelTimeLeft = level.timeLimit || CONFIG.LEVEL_TIME_LIMIT;
     this.timingTolerance = level.timingTolerance || CONFIG.TIMING_TOLERANCE;
     this.hintText = level.hints || "";
+    this.pumpLeverIndex =
+      typeof level.pumpLeverIndex === "number" ? level.pumpLeverIndex : -1;
+    this.pumpUsed = false;
     this.ballast.speed =
       typeof level.ballastSpeed === "number" ? level.ballastSpeed : 135;
 
@@ -183,6 +186,15 @@ class Game {
     lever.pulseStrength = 0;
     lever.cooldown = CONFIG.PULSE_COOLDOWN;
     lever.active = true;
+
+    if (index === this.pumpLeverIndex && !this.pumpUsed) {
+      this.pumpUsed = true;
+      this.waterLevel = Math.max(0, this.waterLevel - 1);
+      this.waterTimer = 0;
+      this.waterWarning = false;
+      this.hintText = "Pump used! Water lowered.";
+      return;
+    }
 
     if (lever.unlocked) {
       return;
@@ -782,20 +794,26 @@ class Game {
         );
       }
 
-      // Label (1-6)
+      // Label (1-6, FLOOD, or PUMP)
+      const isPump = i === this.pumpLeverIndex;
       ctx.fillStyle = lever.disabled
         ? "#5d7685"
+        : isPump && !this.pumpUsed
+        ? COLORS.coilCyan
         : lever.active
         ? COLORS.title
         : COLORS.text;
-      ctx.font = "700 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.font = "700 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(
-        lever.disabled ? "FLOOD" : String(lever.id),
-        cx,
-        lever.y + lever.height - 4
-      );
+      const labelText = lever.disabled
+        ? "FLOOD"
+        : isPump
+        ? this.pumpUsed
+          ? "USED"
+          : `${lever.id}:PUMP`
+        : String(lever.id);
+      ctx.fillText(labelText, cx, lever.y + lever.height - 4);
     }
     ctx.restore();
 

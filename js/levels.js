@@ -51,13 +51,15 @@ const LEVELS = Object.freeze([
     id: 4,
     name: "Ironclad Strait",
     leverCount: 6,
-    lockCount: 6,
+    lockCount: 3,
+    pumpLeverIndex: 3,
     timeLimit: 50,
-    waterRiseInterval: 10,
-    waterWarningTime: 2.5,
-    ballastSpeed: 195,
-    hints: "Flooded lower levers cost you the run—stay sharp!",
-    locks: buildLocks([6, 4, 2, 1, 3, 5], [1.3, 1.2, 1.2, 1.1, 1.2, 1.1])
+    waterRiseInterval: 9,
+    waterWarningTime: 2.2,
+    timingTolerance: 0.24,
+    ballastSpeed: 185,
+    hints: "Lever 4 is a one-use PUMP—pulse it to lower the water once!",
+    locks: buildLocks([1, 0, 2, 0, 3, 0], [1.3, 1.3, 1.2, 1.2, 1.15, 1.15])
   },
   {
     id: 5,
