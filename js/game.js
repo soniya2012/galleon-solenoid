@@ -19,7 +19,32 @@ class Game {
     this.waterLevel = 0;
     this.waterTimer = 0;
     this.waterWarning = false;
+    this.lives = CONFIG.MAX_LIVES;
+    this.hitFlash = 0;
+    this.ballast = {
+      x: CONFIG.WIDTH / 2,
+      y: CONFIG.HEIGHT - 210,
+      width: 78,
+      height: 22,
+      minX: 120,
+      maxX: CONFIG.WIDTH - 120,
+      speed: 135,
+      dir: 1
+    };
     this.loadLevelLocks();
+  }
+
+  resetBallast() {
+    this.ballast.x = CONFIG.WIDTH / 2;
+    this.ballast.dir = 1;
+    this.ballast.speed = 135 + this.currentLevelIndex * 28;
+    this.hitFlash = 0;
+  }
+
+  isBlockedByBallast(lever) {
+    const cx = lever.x + lever.width / 2;
+    const halfW = this.ballast.width / 2 + 12;
+    return cx >= this.ballast.x - halfW && cx <= this.ballast.x + halfW;
   }
 
   loadLevelLocks() {
@@ -141,6 +166,16 @@ class Game {
       return;
     }
 
+    if (this.isBlockedByBallast(lever)) {
+      this.lives = Math.max(0, this.lives - 1);
+      this.hitFlash = 0.4;
+      lever.errorFlash = 0.45;
+      if (this.lives <= 0) {
+        this.setState(CONFIG.STATES.LOSE);
+      }
+      return;
+    }
+
     const beatDist = this.getBeatDistance(lever);
     const rightOrder = lever.order === this.nextOrder;
     const rightRhythm = beatDist <= CONFIG.TIMING_TOLERANCE;
@@ -202,7 +237,9 @@ class Game {
   startGame() {
     this.currentLevelIndex = 0;
     this.playTime = 0;
+    this.lives = CONFIG.MAX_LIVES;
     this.resetWater();
+    this.resetBallast();
     this.resetLevers();
     this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
@@ -210,7 +247,9 @@ class Game {
 
   restartLevel() {
     this.playTime = 0;
+    this.lives = CONFIG.MAX_LIVES;
     this.resetWater();
+    this.resetBallast();
     this.resetLevers();
     this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
@@ -307,6 +346,20 @@ class Game {
         this.waterLevel += 1;
         this.waterWarning = false;
         this.disableLowestLever();
+      }
+
+      // Slide ballast along visible tracks
+      this.ballast.x += this.ballast.speed * this.ballast.dir * dt;
+      if (this.ballast.x >= this.ballast.maxX) {
+        this.ballast.x = this.ballast.maxX;
+        this.ballast.dir = -1;
+      } else if (this.ballast.x <= this.ballast.minX) {
+        this.ballast.x = this.ballast.minX;
+        this.ballast.dir = 1;
+      }
+
+      if (this.hitFlash > 0) {
+        this.hitFlash = Math.max(0, this.hitFlash - dt);
       }
 
       for (let i = 0; i < this.levers.length; i++) {
@@ -701,6 +754,46 @@ class Game {
     ctx.restore();
 
     this.renderRisingWater(ctx);
+    this.renderBallast(ctx);
+  }
+
+  renderBallast(ctx) {
+    const b = this.ballast;
+    const trackLeft = b.minX - b.width / 2 - 10;
+    const trackRight = b.maxX + b.width / 2 + 10;
+    const trackW = trackRight - trackLeft;
+
+    ctx.save();
+
+    // Visible twin iron rail tracks
+    ctx.fillStyle = "#18242b";
+    ctx.fillRect(trackLeft, b.y - 4, trackW, 4);
+    ctx.fillRect(trackLeft, b.y + b.height, trackW, 4);
+
+    // Rail support brackets
+    ctx.fillStyle = "#485963";
+    for (let x = trackLeft; x <= trackRight; x += 68) {
+      ctx.fillRect(x - 3, b.y - 6, 6, b.height + 12);
+    }
+
+    // Heavy iron ballast block
+    const bx = b.x - b.width / 2;
+    ctx.fillStyle = this.hitFlash > 0 ? "#8a282e" : "#404952";
+    ctx.strokeStyle = this.hitFlash > 0 ? CONFIG.COLORS.lose : "#9aa5b1";
+    ctx.lineWidth = 2;
+    ctx.fillRect(bx, b.y, b.width, b.height);
+    ctx.strokeRect(bx, b.y, b.width, b.height);
+
+    // Warning stripe trim
+    ctx.fillStyle = "#d9a441";
+    ctx.fillRect(bx + 6, b.y + 4, 14, b.height - 8);
+    ctx.fillRect(bx + b.width - 20, b.y + 4, 14, b.height - 8);
+
+    // Center rivet bar
+    ctx.fillStyle = "#222930";
+    ctx.fillRect(bx + 26, b.y + 6, b.width - 52, b.height - 12);
+
+    ctx.restore();
   }
 
   renderRisingWater(ctx) {
@@ -819,6 +912,16 @@ class Game {
         20,
         18
       );
+
+      // Lives indicator (3 pips)
+      ctx.fillStyle = COLORS.muted;
+      ctx.fillText(`LIVES: ${this.lives}/${CONFIG.MAX_LIVES}`, 20, 44);
+      for (let i = 0; i < CONFIG.MAX_LIVES; i++) {
+        ctx.fillStyle = i < this.lives ? COLORS.lose : "rgba(255, 107, 107, 0.22)";
+        ctx.beginPath();
+        ctx.arc(118 + i * 18, 53, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.textAlign = "right";
       ctx.fillStyle = COLORS.muted;
