@@ -21,6 +21,10 @@ class Game {
     this.waterWarning = false;
     this.lives = CONFIG.MAX_LIVES;
     this.score = 0;
+    this.selectedLevelIndex = 0;
+    this.unlockedLevel = 1;
+    this.bestScores = new Array(CONFIG.MAX_LEVELS).fill(0);
+    this.loadProgress();
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
     this.loseReason = "";
     this.hintText = "Pulse the highlighted #order lever on the cyan beat.";
@@ -223,7 +227,15 @@ class Game {
       const level = getLevel(this.currentLevelIndex);
       if (this.nextOrder > level.lockCount) {
         this.score += 250 + Math.round(this.levelTimeLeft * 5);
+        if (this.score > this.bestScores[this.currentLevelIndex]) {
+          this.bestScores[this.currentLevelIndex] = this.score;
+        }
         if (this.currentLevelIndex + 1 < CONFIG.MAX_LEVELS) {
+          this.unlockedLevel = Math.max(
+            this.unlockedLevel,
+            this.currentLevelIndex + 2
+          );
+          this.saveProgress();
           this.currentLevelIndex += 1;
           this.playTime = 0;
           this.resetWater();
@@ -231,6 +243,7 @@ class Game {
           this.resetLevers();
           this.loadLevelLocks();
         } else {
+          this.saveProgress();
           this.setState(CONFIG.STATES.WIN);
         }
       }
@@ -275,8 +288,81 @@ class Game {
     this.state = nextState;
   }
 
-  startGame() {
-    this.currentLevelIndex = 0;
+  getSaveKey() {
+    return "galleon_solenoid_save_v1";
+  }
+
+  loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(this.getSaveKey());
+      if (!raw) {
+        return;
+      }
+      const data = JSON.parse(raw);
+      if (data && typeof data.unlockedLevel === "number") {
+        this.unlockedLevel = Math.max(
+          1,
+          Math.min(CONFIG.MAX_LEVELS, Math.floor(data.unlockedLevel))
+        );
+      }
+      if (data && Array.isArray(data.bestScores)) {
+        for (let i = 0; i < CONFIG.MAX_LEVELS; i++) {
+          const val = Number(data.bestScores[i]);
+          if (Number.isFinite(val) && val > 0) {
+            this.bestScores[i] = Math.floor(val);
+          }
+        }
+      }
+    } catch (_err) {
+      // Ignore storage access or parse errors
+    }
+  }
+
+  saveProgress() {
+    try {
+      window.localStorage.setItem(
+        this.getSaveKey(),
+        JSON.stringify({
+          unlockedLevel: this.unlockedLevel,
+          bestScores: this.bestScores
+        })
+      );
+    } catch (_err) {
+      // Ignore storage quota or access errors
+    }
+  }
+
+  getLevelButtons() {
+    const buttons = [];
+    const btnW = 112;
+    const btnH = 56;
+    const gap = 16;
+    const totalW = CONFIG.MAX_LEVELS * btnW + (CONFIG.MAX_LEVELS - 1) * gap;
+    const startX = (CONFIG.WIDTH - totalW) / 2;
+    const y = CONFIG.HEIGHT * 0.54;
+
+    for (let i = 0; i < CONFIG.MAX_LEVELS; i++) {
+      buttons.push({
+        index: i,
+        id: i + 1,
+        x: startX + i * (btnW + gap),
+        y,
+        width: btnW,
+        height: btnH
+      });
+    }
+    return buttons;
+  }
+
+  startLevel(index) {
+    if (index < 0 || index >= CONFIG.MAX_LEVELS) {
+      return;
+    }
+    if (index + 1 > this.unlockedLevel) {
+      return;
+    }
+    this.selectedLevelIndex = index;
+    this.currentLevelIndex = index;
     this.playTime = 0;
     this.score = 0;
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
@@ -288,6 +374,10 @@ class Game {
     this.resetLevers();
     this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
+  }
+
+  startGame() {
+    this.startLevel(this.selectedLevelIndex);
   }
 
   restartLevel() {
@@ -341,6 +431,38 @@ class Game {
         this.state === CONFIG.STATES.LOSE)
     ) {
       this.restartLevel();
+      return;
+    }
+
+    if (this.state === CONFIG.STATES.MENU) {
+      // Allow keys 1-5 to pick & start an unlocked level
+      for (let i = 0; i < CONFIG.MAX_LEVELS; i++) {
+        const digit = i + 1;
+        if (
+          this.input.wasPressed(`Digit${digit}`) ||
+          this.input.wasPressed(`Numpad${digit}`)
+        ) {
+          this.startLevel(i);
+          return;
+        }
+      }
+      // Allow clicking level select buttons
+      const buttons = this.getLevelButtons();
+      for (let c = 0; c < clicks.length; c++) {
+        const pt = clicks[c];
+        for (let i = 0; i < buttons.length; i++) {
+          const btn = buttons[i];
+          if (
+            pt.x >= btn.x &&
+            pt.x <= btn.x + btn.width &&
+            pt.y >= btn.y &&
+            pt.y <= btn.y + btn.height
+          ) {
+            this.startLevel(btn.index);
+            return;
+          }
+        }
+      }
       return;
     }
 
@@ -974,7 +1096,41 @@ class Game {
       ctx.shadowBlur = 0;
       ctx.font = "500 22px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = COLORS.text;
-      ctx.fillText("Press ENTER to Start", WIDTH / 2, HEIGHT * 0.46);
+      ctx.fillText("Press ENTER to Start  •  Select Level", WIDTH / 2, HEIGHT * 0.44);
+
+      const buttons = this.getLevelButtons();
+      for (let i = 0; i < buttons.length; i++) {
+        const btn = buttons[i];
+        const unlocked = btn.id <= this.unlockedLevel;
+        const selected = btn.index === this.selectedLevelIndex;
+        const best = this.bestScores[btn.index] || 0;
+
+        ctx.fillStyle = unlocked
+          ? selected
+            ? "rgba(22, 66, 92, 0.94)"
+            : "rgba(12, 34, 52, 0.9)"
+          : "rgba(12, 22, 32, 0.72)";
+        ctx.strokeStyle = unlocked
+          ? selected
+            ? COLORS.title
+            : COLORS.border
+          : "#364957";
+        ctx.lineWidth = selected ? 2.5 : 1.5;
+        ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+        ctx.strokeRect(btn.x, btn.y, btn.width, btn.height);
+
+        ctx.font = "700 16px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = unlocked ? COLORS.title : "#607786";
+        ctx.fillText(`L${btn.id}`, btn.x + btn.width / 2, btn.y + 20);
+
+        ctx.font = "500 12px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = unlocked ? COLORS.muted : "#4f6370";
+        ctx.fillText(
+          unlocked ? (best > 0 ? `BEST: ${best}` : "READY") : "LOCKED",
+          btn.x + btn.width / 2,
+          btn.y + 40
+        );
+      }
       ctx.restore();
       return;
     }
