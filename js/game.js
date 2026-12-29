@@ -29,6 +29,9 @@ class Game {
     this.loseReason = "";
     this.hintText = "Pulse the highlighted #order lever on the cyan beat.";
     this.hitFlash = 0;
+    this.showHelp = false;
+    this.audioCtx = null;
+    this.muted = false;
     this.ballast = {
       x: CONFIG.WIDTH / 2,
       y: CONFIG.HEIGHT - 210,
@@ -213,10 +216,12 @@ class Game {
       this.waterTimer = 0;
       this.waterWarning = false;
       this.hintText = "Pump used! Water lowered.";
+      this.playSuccess();
       return;
     }
 
     if (lever.unlocked) {
+      this.playAction();
       return;
     }
 
@@ -224,6 +229,7 @@ class Game {
       this.lives = Math.max(0, this.lives - 1);
       this.hitFlash = 0.4;
       lever.errorFlash = 0.45;
+      this.playDamage();
       if (this.lives <= 0) {
         this.loseReason = "No lives remaining!";
         this.setState(CONFIG.STATES.LOSE);
@@ -247,6 +253,7 @@ class Game {
           this.bestScores[this.currentLevelIndex] = this.score;
         }
         if (this.currentLevelIndex + 1 < CONFIG.MAX_LEVELS) {
+          this.playSuccess();
           this.unlockedLevel = Math.max(
             this.unlockedLevel,
             this.currentLevelIndex + 2
@@ -259,14 +266,18 @@ class Game {
           this.resetLevers();
           this.loadLevelLocks();
         } else {
+          this.playWin();
           this.saveProgress();
           this.setState(CONFIG.STATES.WIN);
         }
+      } else {
+        this.playSuccess();
       }
     } else {
       // Wrong pulse resets that lock
       lever.unlocked = false;
       lever.errorFlash = 0.45;
+      this.playDamage();
     }
   }
 
@@ -302,6 +313,71 @@ class Game {
 
   setState(nextState) {
     this.state = nextState;
+  }
+
+  unlockAudio() {
+    try {
+      if (!this.audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.audioCtx = new AudioCtx();
+        }
+      }
+      if (this.audioCtx && this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+    } catch (_err) {
+      // Ignore audio init errors
+    }
+  }
+
+  playTone(freq, duration, type, volume, delay) {
+    if (this.muted || !this.audioCtx) {
+      return;
+    }
+    try {
+      const now = this.audioCtx.currentTime + (delay || 0);
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(volume || 0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    } catch (_err) {
+      // Ignore playback errors
+    }
+  }
+
+  playAction() {
+    this.playTone(520, 0.06, "triangle", 0.07, 0);
+  }
+
+  playSuccess() {
+    this.playTone(587, 0.09, "sine", 0.09, 0);
+    this.playTone(880, 0.14, "sine", 0.09, 0.07);
+  }
+
+  playDamage() {
+    this.playTone(170, 0.18, "sawtooth", 0.08, 0);
+  }
+
+  playWin() {
+    this.playTone(523, 0.12, "triangle", 0.09, 0);
+    this.playTone(659, 0.12, "triangle", 0.09, 0.1);
+    this.playTone(784, 0.22, "triangle", 0.1, 0.2);
+  }
+
+  getHelpButton() {
+    return {
+      x: CONFIG.WIDTH / 2 - 80,
+      y: CONFIG.HEIGHT * 0.67,
+      width: 160,
+      height: 36
+    };
   }
 
   getSaveKey() {
@@ -422,7 +498,37 @@ class Game {
       this.input.wasPressed("Enter") || this.input.wasPressed("NumpadEnter");
     const pausePressed = this.input.wasPressed("KeyP");
     const resetPressed = this.input.wasPressed("KeyR");
+    const mutePressed = this.input.wasPressed("KeyM");
+    const helpPressed =
+      this.input.wasPressed("KeyH") || this.input.wasPressed("Escape");
     const clicks = this.input.consumeClicks();
+
+    if (
+      enterPressed ||
+      pausePressed ||
+      resetPressed ||
+      mutePressed ||
+      helpPressed ||
+      clicks.length > 0
+    ) {
+      this.unlockAudio();
+    }
+
+    if (mutePressed) {
+      this.muted = !this.muted;
+    }
+
+    if (helpPressed && this.state === CONFIG.STATES.MENU) {
+      this.showHelp = !this.showHelp;
+      return;
+    }
+
+    if (this.showHelp) {
+      if (clicks.length > 0 || enterPressed) {
+        this.showHelp = false;
+      }
+      return;
+    }
 
     if (enterPressed) {
       if (
@@ -462,10 +568,20 @@ class Game {
           return;
         }
       }
-      // Allow clicking level select buttons
+      // Allow clicking level select buttons or How to Play button
+      const helpBtn = this.getHelpButton();
       const buttons = this.getLevelButtons();
       for (let c = 0; c < clicks.length; c++) {
         const pt = clicks[c];
+        if (
+          pt.x >= helpBtn.x &&
+          pt.x <= helpBtn.x + helpBtn.width &&
+          pt.y >= helpBtn.y &&
+          pt.y <= helpBtn.y + helpBtn.height
+        ) {
+          this.showHelp = true;
+          return;
+        }
         for (let i = 0; i < buttons.length; i++) {
           const btn = buttons[i];
           if (
@@ -1221,6 +1337,52 @@ class Game {
           btn.y + 40
         );
       }
+      // How to Play button
+      const helpBtn = this.getHelpButton();
+      ctx.fillStyle = "rgba(12, 34, 52, 0.9)";
+      ctx.strokeStyle = COLORS.coilCyan;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(helpBtn.x, helpBtn.y, helpBtn.width, helpBtn.height);
+      ctx.strokeRect(helpBtn.x, helpBtn.y, helpBtn.width, helpBtn.height);
+      ctx.font = "600 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = COLORS.coilCyan;
+      ctx.fillText(
+        "HOW TO PLAY (H)",
+        helpBtn.x + helpBtn.width / 2,
+        helpBtn.y + helpBtn.height / 2
+      );
+
+      if (this.showHelp) {
+        const cw = 560;
+        const ch = 280;
+        const cx = (WIDTH - cw) / 2;
+        const cy = (HEIGHT - ch) / 2;
+        ctx.fillStyle = COLORS.overlay;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.fillStyle = "rgba(10, 24, 38, 0.96)";
+        ctx.strokeStyle = COLORS.coilCyan;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(cx, cy, cw, ch);
+        ctx.strokeRect(cx, cy, cw, ch);
+
+        ctx.fillStyle = COLORS.title;
+        ctx.font = "700 28px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("HOW TO PLAY", WIDTH / 2, cy + 40);
+
+        ctx.fillStyle = COLORS.text;
+        ctx.font = "500 17px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        const lines = [
+          "1-6 or Click Levers: Pulse solenoid on the cyan beat",
+          "P: Pause / Resume game",
+          "R: Restart level (water, levers, locks, lives, ballast, hints)",
+          "M: Mute / Unmute Web Audio beeps",
+          "ENTER: Start or restart  •  H / Click: Close"
+        ];
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], WIDTH / 2, cy + 92 + i * 34);
+        }
+      }
+
       ctx.restore();
       return;
     }
@@ -1308,9 +1470,13 @@ class Game {
       ctx.fillStyle = this.levelTimeLeft <= 10 ? COLORS.lose : COLORS.text;
       ctx.fillText(`TIME: ${this.levelTimeLeft.toFixed(1)}s`, WIDTH - 20, 38);
 
-      ctx.font = "500 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.font = "500 12px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = COLORS.muted;
-      ctx.fillText("1-6 / Click: Pulse  |  R: Reset  |  P: Pause", WIDTH - 20, 64);
+      ctx.fillText(
+        `1-6/Click: Pulse | P: Pause | R: Reset | M: ${this.muted ? "Muted" : "Mute"}`,
+        WIDTH - 20,
+        64
+      );
 
       if (this.hintText) {
         ctx.textAlign = "center";
@@ -1318,6 +1484,7 @@ class Game {
         ctx.font = "500 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
         ctx.fillText(this.hintText, WIDTH / 2, 98);
       }
+
       ctx.restore();
       return;
     }
