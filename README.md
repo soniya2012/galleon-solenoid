@@ -3,8 +3,9 @@
 A 2D browser game built with plain HTML, CSS, and JavaScript using a `960x600` HTML5 `<canvas>` with zero external libraries.
 
 ## Current Phase
-- **Delta-Time Loop & Core States**: Fixed-cap `requestAnimationFrame` delta-time loop (`MAX_DT = 0.033s`) with states `MENU`, `PLAYING`, `PAUSED`, `WIN`, and `LOSE`.
-- **Controls**: `Enter` starts/restarts, `P` pauses/resumes.
+- **Controls & Input**: Keys `1`–`6` and scaled canvas lever clicks, `P` pause/resume, `R` reset, and automatic input reset on window `blur`.
+- **Loop & States**: Fixed-cap `requestAnimationFrame` delta-time loop (`MAX_DT = 0.033s`) with states `MENU`, `PLAYING`, `PAUSED`, `WIN`, and `LOSE`.
+- **Controls**: `Enter` starts/restarts, `1`–`6` or click levers to toggle, `R` resets, `P` pauses/resumes.
 
 ## Project Structure
 - `index.html` — Page shell hosting the `960x600` canvas and script imports.
