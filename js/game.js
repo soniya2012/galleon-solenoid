@@ -39,7 +39,22 @@ class Game {
       speed: 135,
       dir: 1
     };
+    this.bubbles = [];
+    this.initBubbles(18);
     this.loadLevelLocks();
+  }
+
+  initBubbles(count) {
+    this.bubbles = [];
+    for (let i = 0; i < count; i++) {
+      this.bubbles.push({
+        x: 60 + Math.random() * (CONFIG.WIDTH - 120),
+        y: CONFIG.HEIGHT - Math.random() * 180,
+        r: 2 + Math.random() * 3.5,
+        speed: 18 + Math.random() * 28,
+        wobble: Math.random() * Math.PI * 2
+      });
+    }
   }
 
   resetBallast() {
@@ -78,6 +93,7 @@ class Game {
       lever.interval = lockDef.interval;
       lever.phase = lockDef.phase;
       lever.unlocked = !lever.hasLock;
+      lever.openAnim = lever.unlocked ? 1 : 0;
       lever.errorFlash = 0;
     }
   }
@@ -540,8 +556,23 @@ class Game {
         this.hitFlash = Math.max(0, this.hitFlash - dt);
       }
 
+      // Update ambient rising bubbles
+      for (let i = 0; i < this.bubbles.length; i++) {
+        const b = this.bubbles[i];
+        b.y -= b.speed * dt;
+        b.wobble += dt * 3;
+        b.x += Math.sin(b.wobble) * 10 * dt;
+        if (b.y < CONFIG.HEIGHT - 235) {
+          b.y = CONFIG.HEIGHT - 4;
+          b.x = 60 + Math.random() * (CONFIG.WIDTH - 120);
+        }
+      }
+
       for (let i = 0; i < this.levers.length; i++) {
         const lever = this.levers[i];
+        if (lever.unlocked && lever.openAnim < 1) {
+          lever.openAnim = Math.min(1, lever.openAnim + dt * 3.5);
+        }
         if (lever.pulseTime > 0) {
           lever.pulseTime = Math.max(0, lever.pulseTime - dt);
           const progress = 1 - lever.pulseTime / CONFIG.PULSE_DURATION;
@@ -743,14 +774,28 @@ class Game {
       ctx.fillStyle = "#0e151a";
       ctx.fillRect(cx - 7, topY + 6, 14, housingH - 12);
 
-      // Moving pin-lock bolt (stays up when unlocked, moves out and back on pulse)
-      const pinOffset = lever.unlocked ? -12 : 4 - lever.pulseStrength * 16;
+      // Moving pin-lock bolt (smoothly animates up when unlocked)
+      const openEase = lever.unlocked ? (lever.openAnim || 1) : 0;
+      const pinOffset = lever.unlocked
+        ? 4 - openEase * 18
+        : 4 - lever.pulseStrength * 16;
       ctx.fillStyle =
         lever.unlocked || lever.pulseStrength > 0.15 ? COLORS.win : "#d9b45a";
       ctx.fillRect(cx - 5, topY + 10 + pinOffset, 10, 22);
       ctx.strokeStyle = "#1a1f24";
       ctx.lineWidth = 1;
       ctx.strokeRect(cx - 5, topY + 10 + pinOffset, 10, 22);
+
+      // Lock opening burst ring
+      if (lever.unlocked && openEase < 1) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(92, 225, 163, ${1 - openEase})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, topY + housingH / 2, 18 + openEase * 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Small keyhole indicator dot
       ctx.fillStyle = lever.unlocked
@@ -834,6 +879,24 @@ class Game {
       // Center core status strip
       ctx.fillStyle = lever.active ? COLORS.coilCyan : "#1e2e38";
       ctx.fillRect(cx - 14, topY + bodyH / 2 - 3, 28, 6);
+
+      // Electric arcs across active solenoid during pulse
+      if (lever.pulseStrength > 0.15) {
+        ctx.save();
+        ctx.strokeStyle = "#d7fcff";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        const arcY = topY + bodyH / 2;
+        ctx.moveTo(cx - bodyW / 2 + 4, arcY);
+        for (let s = 1; s < 5; s++) {
+          const ax = cx - bodyW / 2 + 4 + (s * (bodyW - 8)) / 5;
+          const ay = arcY + (Math.random() - 0.5) * 20 * lever.pulseStrength;
+          ctx.lineTo(ax, ay);
+        }
+        ctx.lineTo(cx + bodyW / 2 - 4, arcY);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -1000,11 +1063,26 @@ class Game {
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = "rgba(75, 225, 236, 0.65)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(75, 225, 236, 0.72)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let x = 40; x <= WIDTH - 40; x += 20) {
+        const wy = surfaceY + Math.sin(x * 0.025 + this.elapsedTime * 3.2) * 4;
+        if (x === 40) {
+          ctx.moveTo(x, wy);
+        } else {
+          ctx.lineTo(x, wy);
+        }
+      }
+      ctx.stroke();
+
+      // Secondary foam crest wave
+      ctx.strokeStyle = "rgba(215, 252, 255, 0.35)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let x = 40; x <= WIDTH - 40; x += 24) {
-        const wy = surfaceY + Math.sin(x * 0.025 + this.elapsedTime * 3.0) * 3;
+        const wy =
+          surfaceY + 4 + Math.cos(x * 0.03 + this.elapsedTime * 2.4) * 3;
         if (x === 40) {
           ctx.moveTo(x, wy);
         } else {
@@ -1014,6 +1092,18 @@ class Game {
       ctx.stroke();
       ctx.restore();
     }
+
+    // Rising bubbles
+    ctx.save();
+    for (let i = 0; i < this.bubbles.length; i++) {
+      const b = this.bubbles[i];
+      ctx.strokeStyle = "rgba(180, 240, 255, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     if (this.state === CONFIG.STATES.PLAYING) {
       const timeLeft = Math.max(0, CONFIG.WATER_RISE_INTERVAL - this.waterTimer);
