@@ -8,6 +8,7 @@ const CONFIG = Object.freeze({
   MAX_DT: 0.033,
   PULSE_DURATION: 0.24,
   PULSE_COOLDOWN: 0.3,
+  TIMING_TOLERANCE: 0.3,
   COLORS: Object.freeze({
     skyTop: "#081421",
     skyBottom: "#0f2d47",

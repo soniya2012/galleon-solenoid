@@ -15,6 +15,29 @@ class Game {
 
     this.galleon = new Galleon(CONFIG.WIDTH / 2, CONFIG.HEIGHT * 0.62);
     this.levers = this.createLevers(6);
+    this.nextOrder = 1;
+    this.loadLevelLocks();
+  }
+
+  loadLevelLocks() {
+    const level = getLevel(this.currentLevelIndex);
+    this.nextOrder = 1;
+    for (let i = 0; i < this.levers.length; i++) {
+      const lockDef = level.locks[i] || { order: i + 1, interval: 1.5, phase: 0 };
+      const lever = this.levers[i];
+      lever.order = lockDef.order;
+      lever.interval = lockDef.interval;
+      lever.phase = lockDef.phase;
+      lever.unlocked = false;
+      lever.errorFlash = 0;
+    }
+  }
+
+  getBeatDistance(lever) {
+    const interval = lever.interval || 1.5;
+    const raw = (this.playTime + (lever.phase || 0)) % interval;
+    const cycle = raw < 0 ? raw + interval : raw;
+    return Math.min(cycle, interval - cycle);
   }
 
   createLevers(count) {
@@ -43,12 +66,15 @@ class Game {
   }
 
   resetLevers() {
+    this.nextOrder = 1;
     for (let i = 0; i < this.levers.length; i++) {
       const lever = this.levers[i];
       lever.active = false;
       lever.pulseTime = 0;
       lever.pulseStrength = 0;
       lever.cooldown = 0;
+      lever.unlocked = false;
+      lever.errorFlash = 0;
     }
   }
 
@@ -64,6 +90,33 @@ class Game {
     lever.pulseStrength = 0;
     lever.cooldown = CONFIG.PULSE_COOLDOWN;
     lever.active = true;
+
+    if (lever.unlocked) {
+      return;
+    }
+
+    const beatDist = this.getBeatDistance(lever);
+    const rightOrder = lever.order === this.nextOrder;
+    const rightRhythm = beatDist <= CONFIG.TIMING_TOLERANCE;
+
+    if (rightOrder && rightRhythm) {
+      lever.unlocked = true;
+      this.nextOrder += 1;
+      if (this.nextOrder > this.levers.length) {
+        if (this.currentLevelIndex + 1 < CONFIG.MAX_LEVELS) {
+          this.currentLevelIndex += 1;
+          this.playTime = 0;
+          this.resetLevers();
+          this.loadLevelLocks();
+        } else {
+          this.setState(CONFIG.STATES.WIN);
+        }
+      }
+    } else {
+      // Wrong pulse resets that lock
+      lever.unlocked = false;
+      lever.errorFlash = 0.45;
+    }
   }
 
   toggleLever(index) {
@@ -104,12 +157,14 @@ class Game {
     this.currentLevelIndex = 0;
     this.playTime = 0;
     this.resetLevers();
+    this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
   }
 
   restartLevel() {
     this.playTime = 0;
     this.resetLevers();
+    this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
   }
 
@@ -208,6 +263,9 @@ class Game {
         }
         if (lever.cooldown > 0) {
           lever.cooldown = Math.max(0, lever.cooldown - dt);
+        }
+        if (lever.errorFlash > 0) {
+          lever.errorFlash = Math.max(0, lever.errorFlash - dt);
         }
       }
     }
@@ -337,10 +395,55 @@ class Game {
       const housingW = 46;
       const housingH = 38;
 
+      const isNext = !lever.unlocked && lever.order === this.nextOrder;
+      const beatDist = this.getBeatDistance(lever);
+      const inWindow = !lever.unlocked && beatDist <= CONFIG.TIMING_TOLERANCE;
+      const rhythmProgress =
+        1 - Math.min(1, beatDist / ((lever.interval || 1.5) * 0.5));
+
+      // Order badge above lock housing
+      ctx.fillStyle = lever.unlocked
+        ? COLORS.win
+        : isNext
+        ? COLORS.title
+        : COLORS.muted;
+      ctx.font = "700 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`#${lever.order}`, cx, topY - 12);
+
+      // Rhythm timing bar above housing
+      const barW = 46;
+      ctx.fillStyle = "rgba(10, 18, 24, 0.78)";
+      ctx.fillRect(cx - barW / 2, topY - 9, barW, 5);
+      ctx.fillStyle = lever.unlocked
+        ? COLORS.win
+        : inWindow
+        ? COLORS.coilCyan
+        : isNext
+        ? COLORS.title
+        : "#6d8898";
+      const fillW = lever.unlocked ? barW : barW * rhythmProgress;
+      ctx.fillRect(cx - fillW / 2, topY - 9, fillW, 5);
+
       // Brass lock housing
-      ctx.fillStyle = lever.active ? "#2d4c49" : "#2d3136";
-      ctx.strokeStyle = lever.active ? COLORS.win : "#8a7549";
-      ctx.lineWidth = 2;
+      ctx.fillStyle =
+        lever.errorFlash > 0
+          ? "#5e2226"
+          : lever.unlocked
+          ? "#204a3f"
+          : lever.active
+          ? "#2d4c49"
+          : "#2d3136";
+      ctx.strokeStyle =
+        lever.errorFlash > 0
+          ? COLORS.lose
+          : lever.unlocked
+          ? COLORS.win
+          : isNext
+          ? COLORS.title
+          : "#8a7549";
+      ctx.lineWidth = isNext || lever.errorFlash > 0 ? 2.5 : 2;
       ctx.fillRect(cx - housingW / 2, topY, housingW, housingH);
       ctx.strokeRect(cx - housingW / 2, topY, housingW, housingH);
 
@@ -348,16 +451,23 @@ class Game {
       ctx.fillStyle = "#0e151a";
       ctx.fillRect(cx - 7, topY + 6, 14, housingH - 12);
 
-      // Moving pin-lock bolt (moves out and back with pulseStrength)
-      const pinOffset = 4 - lever.pulseStrength * 16;
-      ctx.fillStyle = lever.pulseStrength > 0.15 ? COLORS.win : "#d9b45a";
+      // Moving pin-lock bolt (stays up when unlocked, moves out and back on pulse)
+      const pinOffset = lever.unlocked ? -12 : 4 - lever.pulseStrength * 16;
+      ctx.fillStyle =
+        lever.unlocked || lever.pulseStrength > 0.15 ? COLORS.win : "#d9b45a";
       ctx.fillRect(cx - 5, topY + 10 + pinOffset, 10, 22);
       ctx.strokeStyle = "#1a1f24";
       ctx.lineWidth = 1;
       ctx.strokeRect(cx - 5, topY + 10 + pinOffset, 10, 22);
 
       // Small keyhole indicator dot
-      ctx.fillStyle = lever.pulseStrength > 0.15 ? COLORS.win : "#ff6b6b";
+      ctx.fillStyle = lever.unlocked
+        ? COLORS.win
+        : lever.errorFlash > 0
+        ? COLORS.lose
+        : inWindow
+        ? COLORS.coilCyan
+        : "#ff6b6b";
       ctx.beginPath();
       ctx.arc(cx, topY + 4, 3, 0, Math.PI * 2);
       ctx.fill();
