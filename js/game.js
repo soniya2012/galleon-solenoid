@@ -39,9 +39,11 @@ class Game {
   }
 
   resetBallast() {
+    const level = getLevel(this.currentLevelIndex);
     this.ballast.x = CONFIG.WIDTH / 2;
     this.ballast.dir = 1;
-    this.ballast.speed = 135 + this.currentLevelIndex * 28;
+    this.ballast.speed =
+      typeof level.ballastSpeed === "number" ? level.ballastSpeed : 135;
     this.hitFlash = 0;
   }
 
@@ -53,14 +55,21 @@ class Game {
 
   loadLevelLocks() {
     const level = getLevel(this.currentLevelIndex);
+    this.levers = this.createLevers(level.leverCount || 6);
     this.nextOrder = 1;
+    this.levelTimeLeft = level.timeLimit || CONFIG.LEVEL_TIME_LIMIT;
+    this.hintText = level.hints || "";
+    this.ballast.speed =
+      typeof level.ballastSpeed === "number" ? level.ballastSpeed : 135;
+
     for (let i = 0; i < this.levers.length; i++) {
-      const lockDef = level.locks[i] || { order: i + 1, interval: 1.5, phase: 0 };
+      const lockDef = level.locks[i] || { order: 0, interval: 1.5, phase: 0 };
       const lever = this.levers[i];
       lever.order = lockDef.order;
+      lever.hasLock = lockDef.order > 0 && lockDef.order <= level.lockCount;
       lever.interval = lockDef.interval;
       lever.phase = lockDef.phase;
-      lever.unlocked = false;
+      lever.unlocked = !lever.hasLock;
       lever.errorFlash = 0;
     }
   }
@@ -197,12 +206,12 @@ class Game {
       lever.unlocked = true;
       this.score += 100;
       this.nextOrder += 1;
-      if (this.nextOrder > this.levers.length) {
+      const level = getLevel(this.currentLevelIndex);
+      if (this.nextOrder > level.lockCount) {
         this.score += 250 + Math.round(this.levelTimeLeft * 5);
         if (this.currentLevelIndex + 1 < CONFIG.MAX_LEVELS) {
           this.currentLevelIndex += 1;
           this.playTime = 0;
-          this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
           this.resetWater();
           this.resetBallast();
           this.resetLevers();
@@ -983,15 +992,16 @@ class Game {
       ctx.fillStyle = COLORS.win;
       ctx.fillText(`LOCKS: ${unlockedCount}/${this.levers.length}`, 20, 62);
 
-      // Center column: Sequence strip (in lever order 1-6)
+      // Center column: Sequence strip (in lever order)
+      const activeLockCount = level.lockCount || this.levers.length;
       ctx.textAlign = "center";
       ctx.fillStyle = COLORS.muted;
       ctx.font = "600 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.fillText("SEQUENCE (ORDER TO PULSE)", WIDTH / 2, 12);
 
       const seqSpacing = 44;
-      const seqStartX = WIDTH / 2 - ((this.levers.length - 1) * seqSpacing) / 2;
-      for (let order = 1; order <= this.levers.length; order++) {
+      const seqStartX = WIDTH / 2 - ((activeLockCount - 1) * seqSpacing) / 2;
+      for (let order = 1; order <= activeLockCount; order++) {
         const match = this.levers.find((l) => l.order === order);
         const sx = seqStartX + (order - 1) * seqSpacing;
         const isDone = match && match.unlocked;
@@ -1033,6 +1043,13 @@ class Game {
       ctx.font = "500 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = COLORS.muted;
       ctx.fillText("1-6 / Click: Pulse  |  R: Reset  |  P: Pause", WIDTH - 20, 64);
+
+      if (this.hintText) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = COLORS.title;
+        ctx.font = "500 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText(this.hintText, WIDTH / 2, 98);
+      }
       ctx.restore();
       return;
     }
