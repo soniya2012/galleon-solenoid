@@ -13,6 +13,7 @@ const CONFIG = Object.freeze({
   WATER_WARNING_TIME: 2.5,
   WATER_RISE_STEP: 24,
   MAX_LIVES: 3,
+  LEVEL_TIME_LIMIT: 60,
   COLORS: Object.freeze({
     skyTop: "#081421",
     skyBottom: "#0f2d47",

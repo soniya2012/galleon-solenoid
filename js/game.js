@@ -20,6 +20,8 @@ class Game {
     this.waterTimer = 0;
     this.waterWarning = false;
     this.lives = CONFIG.MAX_LIVES;
+    this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
+    this.loseReason = "";
     this.hitFlash = 0;
     this.ballast = {
       x: CONFIG.WIDTH / 2,
@@ -129,8 +131,16 @@ class Game {
       }
     }
 
+    const neededFlooded = this.levers.some((l) => l.disabled && !l.unlocked);
+    if (neededFlooded) {
+      this.loseReason = "Needed lever flooded!";
+      this.setState(CONFIG.STATES.LOSE);
+      return;
+    }
+
     const anyEnabled = this.levers.some((l) => !l.disabled);
     if (!anyEnabled) {
+      this.loseReason = "All levers flooded!";
       this.setState(CONFIG.STATES.LOSE);
     }
   }
@@ -171,6 +181,7 @@ class Game {
       this.hitFlash = 0.4;
       lever.errorFlash = 0.45;
       if (this.lives <= 0) {
+        this.loseReason = "No lives remaining!";
         this.setState(CONFIG.STATES.LOSE);
       }
       return;
@@ -187,6 +198,9 @@ class Game {
         if (this.currentLevelIndex + 1 < CONFIG.MAX_LEVELS) {
           this.currentLevelIndex += 1;
           this.playTime = 0;
+          this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
+          this.resetWater();
+          this.resetBallast();
           this.resetLevers();
           this.loadLevelLocks();
         } else {
@@ -237,6 +251,8 @@ class Game {
   startGame() {
     this.currentLevelIndex = 0;
     this.playTime = 0;
+    this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
+    this.loseReason = "";
     this.lives = CONFIG.MAX_LIVES;
     this.resetWater();
     this.resetBallast();
@@ -247,6 +263,8 @@ class Game {
 
   restartLevel() {
     this.playTime = 0;
+    this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
+    this.loseReason = "";
     this.lives = CONFIG.MAX_LIVES;
     this.resetWater();
     this.resetBallast();
@@ -337,6 +355,12 @@ class Game {
 
     if (this.state === CONFIG.STATES.PLAYING) {
       this.playTime += dt;
+      this.levelTimeLeft = Math.max(0, this.levelTimeLeft - dt);
+      if (this.levelTimeLeft <= 0) {
+        this.loseReason = "Time ran out!";
+        this.setState(CONFIG.STATES.LOSE);
+        return;
+      }
       this.waterTimer += dt;
       const timeLeft = CONFIG.WATER_RISE_INTERVAL - this.waterTimer;
       this.waterWarning = timeLeft <= CONFIG.WATER_WARNING_TIME;
@@ -924,6 +948,8 @@ class Game {
       }
 
       ctx.textAlign = "right";
+      ctx.fillStyle = this.levelTimeLeft <= 10 ? COLORS.lose : COLORS.text;
+      ctx.fillText(`TIME: ${this.levelTimeLeft.toFixed(1)}s`, WIDTH - 20, 44);
       ctx.fillStyle = COLORS.muted;
       ctx.fillText("1-6 / Click: Levers  |  R: Reset  |  P: Pause", WIDTH - 20, 18);
       ctx.restore();
@@ -942,7 +968,10 @@ class Game {
     }
 
     if (this.state === STATES.LOSE) {
-      this.renderOverlay(ctx, "GAME OVER", COLORS.lose, "Press ENTER to Retry");
+      const msg = this.loseReason
+        ? `${this.loseReason}  Press ENTER to Retry`
+        : "Press ENTER to Retry";
+      this.renderOverlay(ctx, "GAME OVER", COLORS.lose, msg);
     }
   }
 }
