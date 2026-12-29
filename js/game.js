@@ -20,6 +20,7 @@ class Game {
     this.waterTimer = 0;
     this.waterWarning = false;
     this.lives = CONFIG.MAX_LIVES;
+    this.score = 0;
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
     this.loseReason = "";
     this.hitFlash = 0;
@@ -193,8 +194,10 @@ class Game {
 
     if (rightOrder && rightRhythm) {
       lever.unlocked = true;
+      this.score += 100;
       this.nextOrder += 1;
       if (this.nextOrder > this.levers.length) {
+        this.score += 250 + Math.round(this.levelTimeLeft * 5);
         if (this.currentLevelIndex + 1 < CONFIG.MAX_LEVELS) {
           this.currentLevelIndex += 1;
           this.playTime = 0;
@@ -251,6 +254,7 @@ class Game {
   startGame() {
     this.currentLevelIndex = 0;
     this.playTime = 0;
+    this.score = 0;
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
     this.loseReason = "";
     this.lives = CONFIG.MAX_LIVES;
@@ -866,12 +870,12 @@ class Game {
         ctx.fillText(
           `WARNING: WATER RISING IN ${timeLeft.toFixed(1)}s`,
           WIDTH / 2,
-          48
+          64
         );
       } else {
         ctx.font = "600 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
         ctx.fillStyle = COLORS.muted;
-        ctx.fillText(`Next water rise: ${timeLeft.toFixed(1)}s`, WIDTH / 2, 50);
+        ctx.fillText(`Water rise in: ${timeLeft.toFixed(1)}s`, WIDTH / 2, 64);
       }
       ctx.restore();
     }
@@ -926,32 +930,87 @@ class Game {
       const level = getLevel(this.currentLevelIndex);
       this.renderLevers(ctx);
 
+      const unlockedCount = this.levers.filter((l) => l.unlocked).length;
+
       ctx.save();
+      // Subtle top HUD backdrop for readability
+      ctx.fillStyle = "rgba(7, 17, 27, 0.58)";
+      ctx.fillRect(0, 0, WIDTH, 92);
+
+      // Left column: Level, Lives, Locks
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.font = "600 18px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.font = "600 17px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = COLORS.text;
       ctx.fillText(
         `LEVEL ${level.id}/${CONFIG.MAX_LEVELS}: ${level.name}`,
         20,
-        18
+        12
       );
 
-      // Lives indicator (3 pips)
       ctx.fillStyle = COLORS.muted;
-      ctx.fillText(`LIVES: ${this.lives}/${CONFIG.MAX_LIVES}`, 20, 44);
+      ctx.font = "600 15px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`LIVES: ${this.lives}/${CONFIG.MAX_LIVES}`, 20, 38);
       for (let i = 0; i < CONFIG.MAX_LIVES; i++) {
         ctx.fillStyle = i < this.lives ? COLORS.lose : "rgba(255, 107, 107, 0.22)";
         ctx.beginPath();
-        ctx.arc(118 + i * 18, 53, 5.5, 0, Math.PI * 2);
+        ctx.arc(106 + i * 16, 46, 5, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.textAlign = "right";
-      ctx.fillStyle = this.levelTimeLeft <= 10 ? COLORS.lose : COLORS.text;
-      ctx.fillText(`TIME: ${this.levelTimeLeft.toFixed(1)}s`, WIDTH - 20, 44);
+      ctx.fillStyle = COLORS.win;
+      ctx.fillText(`LOCKS: ${unlockedCount}/${this.levers.length}`, 20, 62);
+
+      // Center column: Sequence strip (in lever order 1-6)
+      ctx.textAlign = "center";
       ctx.fillStyle = COLORS.muted;
-      ctx.fillText("1-6 / Click: Levers  |  R: Reset  |  P: Pause", WIDTH - 20, 18);
+      ctx.font = "600 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("SEQUENCE (ORDER TO PULSE)", WIDTH / 2, 12);
+
+      const seqSpacing = 44;
+      const seqStartX = WIDTH / 2 - ((this.levers.length - 1) * seqSpacing) / 2;
+      for (let order = 1; order <= this.levers.length; order++) {
+        const match = this.levers.find((l) => l.order === order);
+        const sx = seqStartX + (order - 1) * seqSpacing;
+        const isDone = match && match.unlocked;
+        const isNext = order === this.nextOrder;
+        ctx.fillStyle = isDone
+          ? "rgba(92, 225, 163, 0.25)"
+          : isNext
+          ? "rgba(244, 211, 94, 0.25)"
+          : "rgba(15, 29, 40, 0.72)";
+        ctx.strokeStyle = isDone
+          ? COLORS.win
+          : isNext
+          ? COLORS.title
+          : COLORS.border;
+        ctx.lineWidth = isNext ? 2 : 1;
+        ctx.fillRect(sx - 16, 30, 32, 22);
+        ctx.strokeRect(sx - 16, 30, 32, 22);
+        ctx.fillStyle = isDone
+          ? COLORS.win
+          : isNext
+          ? COLORS.title
+          : COLORS.text;
+        ctx.font = "700 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.textBaseline = "middle";
+        ctx.fillText(match ? String(match.id) : "-", sx, 41);
+      }
+
+      // Right column: Score, Time, Controls
+      ctx.textAlign = "right";
+      ctx.textBaseline = "top";
+      ctx.font = "700 17px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = COLORS.title;
+      ctx.fillText(`SCORE: ${this.score}`, WIDTH - 20, 12);
+
+      ctx.font = "600 15px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = this.levelTimeLeft <= 10 ? COLORS.lose : COLORS.text;
+      ctx.fillText(`TIME: ${this.levelTimeLeft.toFixed(1)}s`, WIDTH - 20, 38);
+
+      ctx.font = "500 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = COLORS.muted;
+      ctx.fillText("1-6 / Click: Pulse  |  R: Reset  |  P: Pause", WIDTH - 20, 64);
       ctx.restore();
       return;
     }
