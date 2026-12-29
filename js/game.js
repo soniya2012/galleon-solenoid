@@ -16,6 +16,9 @@ class Game {
     this.galleon = new Galleon(CONFIG.WIDTH / 2, CONFIG.HEIGHT * 0.62);
     this.levers = this.createLevers(6);
     this.nextOrder = 1;
+    this.waterLevel = 0;
+    this.waterTimer = 0;
+    this.waterWarning = false;
     this.loadLevelLocks();
   }
 
@@ -47,16 +50,19 @@ class Game {
     const gap = 22;
     const totalWidth = count * leverWidth + (count - 1) * gap;
     const startX = (CONFIG.WIDTH - totalWidth) / 2;
-    const y = CONFIG.HEIGHT - leverHeight - 26;
+    const baseY = CONFIG.HEIGHT - leverHeight - 36;
+    // Slight deck slope so lowest levers are visually distinct
+    const yOffsets = [16, 8, 0, 0, 8, 16];
 
     for (let i = 0; i < count; i++) {
       levers.push({
         id: i + 1,
         x: startX + i * (leverWidth + gap),
-        y,
+        y: baseY + (yOffsets[i] || 0),
         width: leverWidth,
         height: leverHeight,
         active: false,
+        disabled: false,
         pulseTime: 0,
         pulseStrength: 0,
         cooldown: 0
@@ -65,11 +71,51 @@ class Game {
     return levers;
   }
 
+  resetWater() {
+    this.waterLevel = 0;
+    this.waterTimer = 0;
+    this.waterWarning = false;
+  }
+
+  disableLowestLever() {
+    let lowestY = -Infinity;
+    for (let i = 0; i < this.levers.length; i++) {
+      const lever = this.levers[i];
+      if (!lever.disabled) {
+        const bottom = lever.y + lever.height;
+        if (bottom > lowestY) {
+          lowestY = bottom;
+        }
+      }
+    }
+
+    if (lowestY === -Infinity) {
+      return;
+    }
+
+    for (let i = 0; i < this.levers.length; i++) {
+      const lever = this.levers[i];
+      if (!lever.disabled && lever.y + lever.height === lowestY) {
+        lever.disabled = true;
+        lever.active = false;
+        lever.pulseTime = 0;
+        lever.pulseStrength = 0;
+        lever.cooldown = 0;
+      }
+    }
+
+    const anyEnabled = this.levers.some((l) => !l.disabled);
+    if (!anyEnabled) {
+      this.setState(CONFIG.STATES.LOSE);
+    }
+  }
+
   resetLevers() {
     this.nextOrder = 1;
     for (let i = 0; i < this.levers.length; i++) {
       const lever = this.levers[i];
       lever.active = false;
+      lever.disabled = false;
       lever.pulseTime = 0;
       lever.pulseStrength = 0;
       lever.cooldown = 0;
@@ -83,7 +129,7 @@ class Game {
       return;
     }
     const lever = this.levers[index];
-    if (lever.cooldown > 0 || lever.pulseTime > 0) {
+    if (lever.disabled || lever.cooldown > 0 || lever.pulseTime > 0) {
       return;
     }
     lever.pulseTime = CONFIG.PULSE_DURATION;
@@ -156,6 +202,7 @@ class Game {
   startGame() {
     this.currentLevelIndex = 0;
     this.playTime = 0;
+    this.resetWater();
     this.resetLevers();
     this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
@@ -163,6 +210,7 @@ class Game {
 
   restartLevel() {
     this.playTime = 0;
+    this.resetWater();
     this.resetLevers();
     this.loadLevelLocks();
     this.setState(CONFIG.STATES.PLAYING);
@@ -250,6 +298,17 @@ class Game {
 
     if (this.state === CONFIG.STATES.PLAYING) {
       this.playTime += dt;
+      this.waterTimer += dt;
+      const timeLeft = CONFIG.WATER_RISE_INTERVAL - this.waterTimer;
+      this.waterWarning = timeLeft <= CONFIG.WATER_WARNING_TIME;
+
+      if (this.waterTimer >= CONFIG.WATER_RISE_INTERVAL) {
+        this.waterTimer -= CONFIG.WATER_RISE_INTERVAL;
+        this.waterLevel += 1;
+        this.waterWarning = false;
+        this.disableLowestLever();
+      }
+
       for (let i = 0; i < this.levers.length; i++) {
         const lever = this.levers[i];
         if (lever.pulseTime > 0) {
@@ -558,11 +617,17 @@ class Game {
       const lever = this.levers[i];
       const cx = lever.x + lever.width / 2;
 
-      // Brass/iron panel baseplate
-      ctx.fillStyle = lever.active
+      // Panel baseplate (dimmed when submerged/disabled)
+      ctx.fillStyle = lever.disabled
+        ? "rgba(18, 30, 38, 0.72)"
+        : lever.active
         ? "rgba(18, 56, 78, 0.94)"
         : "rgba(15, 29, 40, 0.92)";
-      ctx.strokeStyle = lever.active ? COLORS.coilCyan : "#8a7549";
+      ctx.strokeStyle = lever.disabled
+        ? "#3d5563"
+        : lever.active
+        ? COLORS.coilCyan
+        : "#8a7549";
       ctx.lineWidth = 2;
       ctx.fillRect(lever.x, lever.y, lever.width, lever.height);
       ctx.strokeRect(lever.x, lever.y, lever.width, lever.height);
@@ -619,13 +684,80 @@ class Game {
       }
 
       // Label (1-6)
-      ctx.fillStyle = lever.active ? COLORS.title : COLORS.text;
+      ctx.fillStyle = lever.disabled
+        ? "#5d7685"
+        : lever.active
+        ? COLORS.title
+        : COLORS.text;
       ctx.font = "700 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(String(lever.id), cx, lever.y + lever.height - 4);
+      ctx.fillText(
+        lever.disabled ? "FLOOD" : String(lever.id),
+        cx,
+        lever.y + lever.height - 4
+      );
     }
     ctx.restore();
+
+    this.renderRisingWater(ctx);
+  }
+
+  renderRisingWater(ctx) {
+    const { WIDTH, HEIGHT, COLORS } = CONFIG;
+    const riseHeight = this.waterLevel * CONFIG.WATER_RISE_STEP;
+
+    if (riseHeight > 0) {
+      const surfaceY = Math.max(HEIGHT - 240, HEIGHT - 12 - riseHeight);
+      ctx.save();
+      ctx.fillStyle = "rgba(14, 72, 108, 0.56)";
+      ctx.beginPath();
+      ctx.moveTo(40, HEIGHT);
+      for (let x = 40; x <= WIDTH - 40; x += 24) {
+        const wy = surfaceY + Math.sin(x * 0.025 + this.elapsedTime * 3.0) * 3;
+        ctx.lineTo(x, wy);
+      }
+      ctx.lineTo(WIDTH - 40, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(75, 225, 236, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 40; x <= WIDTH - 40; x += 24) {
+        const wy = surfaceY + Math.sin(x * 0.025 + this.elapsedTime * 3.0) * 3;
+        if (x === 40) {
+          ctx.moveTo(x, wy);
+        } else {
+          ctx.lineTo(x, wy);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (this.state === CONFIG.STATES.PLAYING) {
+      const timeLeft = Math.max(0, CONFIG.WATER_RISE_INTERVAL - this.waterTimer);
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      if (this.waterWarning) {
+        const pulse = 0.65 + 0.35 * Math.sin(this.elapsedTime * 14);
+        ctx.globalAlpha = pulse;
+        ctx.font = "700 18px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = COLORS.lose;
+        ctx.fillText(
+          `WARNING: WATER RISING IN ${timeLeft.toFixed(1)}s`,
+          WIDTH / 2,
+          48
+        );
+      } else {
+        ctx.font = "600 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = COLORS.muted;
+        ctx.fillText(`Next water rise: ${timeLeft.toFixed(1)}s`, WIDTH / 2, 50);
+      }
+      ctx.restore();
+    }
   }
 
   renderOverlay(ctx, heading, headingColor, subtext) {
