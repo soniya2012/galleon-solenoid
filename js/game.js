@@ -58,6 +58,7 @@ class Game {
     this.levers = this.createLevers(level.leverCount || 6);
     this.nextOrder = 1;
     this.levelTimeLeft = level.timeLimit || CONFIG.LEVEL_TIME_LIMIT;
+    this.timingTolerance = level.timingTolerance || CONFIG.TIMING_TOLERANCE;
     this.hintText = level.hints || "";
     this.ballast.speed =
       typeof level.ballastSpeed === "number" ? level.ballastSpeed : 135;
@@ -200,7 +201,8 @@ class Game {
 
     const beatDist = this.getBeatDistance(lever);
     const rightOrder = lever.order === this.nextOrder;
-    const rightRhythm = beatDist <= CONFIG.TIMING_TOLERANCE;
+    const rightRhythm =
+      beatDist <= (this.timingTolerance || CONFIG.TIMING_TOLERANCE);
 
     if (rightOrder && rightRhythm) {
       lever.unlocked = true;
@@ -551,7 +553,9 @@ class Game {
 
       const isNext = !lever.unlocked && lever.order === this.nextOrder;
       const beatDist = this.getBeatDistance(lever);
-      const inWindow = !lever.unlocked && beatDist <= CONFIG.TIMING_TOLERANCE;
+      const inWindow =
+        !lever.unlocked &&
+        beatDist <= (this.timingTolerance || CONFIG.TIMING_TOLERANCE);
       const rhythmProgress =
         1 - Math.min(1, beatDist / ((lever.interval || 1.5) * 0.5));
 

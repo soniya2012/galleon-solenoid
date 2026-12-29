@@ -24,14 +24,15 @@ const LEVELS = Object.freeze([
   {
     id: 2,
     name: "Copper Reef",
-    leverCount: 6,
-    lockCount: 6,
-    timeLimit: 60,
-    waterRiseInterval: 10,
-    waterWarningTime: 2.5,
-    ballastSpeed: 135,
-    hints: "Follow the SEQUENCE order. Avoid the moving ballast!",
-    locks: buildLocks([2, 1, 4, 3, 6, 5], [1.5, 1.4, 1.5, 1.3, 1.4, 1.3])
+    leverCount: 4,
+    lockCount: 2,
+    timeLimit: 50,
+    waterRiseInterval: 8,
+    waterWarningTime: 2.0,
+    timingTolerance: 0.22,
+    ballastSpeed: 145,
+    hints: "Two lanes, 1 lock each. Pulse on the tighter beat!",
+    locks: buildLocks([1, 0, 2, 0], [1.3, 1.3, 1.25, 1.25])
   },
   {
     id: 3,
