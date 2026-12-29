@@ -37,14 +37,15 @@ const LEVELS = Object.freeze([
   {
     id: 3,
     name: "Magnetic Squall",
-    leverCount: 6,
-    lockCount: 6,
+    leverCount: 5,
+    lockCount: 5,
     timeLimit: 55,
-    waterRiseInterval: 10,
-    waterWarningTime: 2.5,
-    ballastSpeed: 165,
-    hints: "Watch the faster rhythm bars before pulsing.",
-    locks: buildLocks([3, 1, 5, 2, 6, 4], [1.4, 1.3, 1.3, 1.2, 1.3, 1.2])
+    waterRiseInterval: 9,
+    waterWarningTime: 2.2,
+    timingTolerance: 0.25,
+    ballastSpeed: 155,
+    hints: "5 levers! Alternate sides to stay ahead of the sliding ballast.",
+    locks: buildLocks([1, 3, 5, 2, 4], [1.4, 1.35, 1.3, 1.35, 1.4])
   },
   {
     id: 4,
