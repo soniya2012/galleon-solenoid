@@ -23,6 +23,7 @@ class Game {
     this.score = 0;
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
     this.loseReason = "";
+    this.hintText = "Pulse the highlighted #order lever on the cyan beat.";
     this.hitFlash = 0;
     this.ballast = {
       x: CONFIG.WIDTH / 2,
@@ -257,6 +258,7 @@ class Game {
     this.score = 0;
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
     this.loseReason = "";
+    this.hintText = "Pulse the highlighted #order lever on the cyan beat.";
     this.lives = CONFIG.MAX_LIVES;
     this.resetWater();
     this.resetBallast();
@@ -269,6 +271,7 @@ class Game {
     this.playTime = 0;
     this.levelTimeLeft = CONFIG.LEVEL_TIME_LIMIT;
     this.loseReason = "";
+    this.hintText = "Pulse the highlighted #order lever on the cyan beat.";
     this.lives = CONFIG.MAX_LIVES;
     this.resetWater();
     this.resetBallast();
@@ -310,7 +313,9 @@ class Game {
     if (
       resetPressed &&
       (this.state === CONFIG.STATES.PLAYING ||
-        this.state === CONFIG.STATES.PAUSED)
+        this.state === CONFIG.STATES.PAUSED ||
+        this.state === CONFIG.STATES.WIN ||
+        this.state === CONFIG.STATES.LOSE)
     ) {
       this.restartLevel();
       return;
@@ -881,23 +886,40 @@ class Game {
     }
   }
 
-  renderOverlay(ctx, heading, headingColor, subtext) {
+  renderOverlay(ctx, heading, headingColor, subtext, footer) {
     const { WIDTH, HEIGHT, COLORS } = CONFIG;
+    const cardW = 520;
+    const cardH = 220;
+    const cardX = (WIDTH - cardW) / 2;
+    const cardY = (HEIGHT - cardH) / 2;
 
     ctx.save();
     ctx.fillStyle = COLORS.overlay;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+    // Framed overlay card
+    ctx.fillStyle = "rgba(10, 24, 38, 0.92)";
+    ctx.strokeStyle = headingColor;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "700 56px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+    ctx.font = "700 50px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = headingColor;
-    ctx.fillText(heading, WIDTH / 2, HEIGHT * 0.4);
+    ctx.fillText(heading, WIDTH / 2, cardY + 66);
 
     if (subtext) {
-      ctx.font = "500 22px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.font = "500 20px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = COLORS.text;
-      ctx.fillText(subtext, WIDTH / 2, HEIGHT * 0.52);
+      ctx.fillText(subtext, WIDTH / 2, cardY + 128);
+    }
+
+    if (footer) {
+      ctx.font = "500 15px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = COLORS.muted;
+      ctx.fillText(footer, WIDTH / 2, cardY + 178);
     }
     ctx.restore();
   }
@@ -1017,20 +1039,40 @@ class Game {
 
     if (this.state === STATES.PAUSED) {
       this.renderLevers(ctx);
-      this.renderOverlay(ctx, "PAUSED", COLORS.title, "P: Resume  |  R: Reset");
+      this.renderOverlay(
+        ctx,
+        "PAUSED",
+        COLORS.title,
+        `Level ${getLevel(this.currentLevelIndex).id}/${CONFIG.MAX_LEVELS}  •  Score: ${this.score}`,
+        "P: Resume  |  R: Reset Level"
+      );
       return;
     }
 
     if (this.state === STATES.WIN) {
-      this.renderOverlay(ctx, "YOU WIN", COLORS.win, "Press ENTER to Play Again");
+      this.renderLevers(ctx);
+      this.renderOverlay(
+        ctx,
+        "YOU WIN",
+        COLORS.win,
+        `Final Score: ${this.score}`,
+        "ENTER: Play Again  |  R: Reset Level"
+      );
       return;
     }
 
     if (this.state === STATES.LOSE) {
-      const msg = this.loseReason
-        ? `${this.loseReason}  Press ENTER to Retry`
-        : "Press ENTER to Retry";
-      this.renderOverlay(ctx, "GAME OVER", COLORS.lose, msg);
+      this.renderLevers(ctx);
+      const detail = this.loseReason
+        ? `${this.loseReason}  •  Score: ${this.score}`
+        : `Score: ${this.score}`;
+      this.renderOverlay(
+        ctx,
+        "GAME OVER",
+        COLORS.lose,
+        detail,
+        "ENTER: Restart  |  R: Reset Level"
+      );
     }
   }
 }
