@@ -65,13 +65,15 @@ const LEVELS = Object.freeze([
     id: 5,
     name: "Solenoid Spire",
     leverCount: 6,
-    lockCount: 6,
-    timeLimit: 45,
-    waterRiseInterval: 10,
-    waterWarningTime: 2.5,
-    ballastSpeed: 225,
-    hints: "Final spire: master order, rhythm, and ballast timing.",
-    locks: buildLocks([4, 6, 1, 5, 2, 3], [1.2, 1.1, 1.0, 1.1, 1.0, 0.95])
+    lockCount: 4,
+    pumpLeverIndex: 3,
+    timeLimit: 50,
+    waterRiseInterval: 9,
+    waterWarningTime: 2.2,
+    timingTolerance: 0.22,
+    ballastSpeed: 210,
+    hints: "Split lanes! Alternate left/right on the fast beat. Lever 4 is a PUMP.",
+    locks: buildLocks([1, 0, 3, 0, 2, 4], [1.15, 1.15, 1.1, 1.1, 1.05, 1.05])
   }
 ]);
 
