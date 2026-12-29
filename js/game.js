@@ -286,6 +286,9 @@ class Game {
   }
 
   start() {
+    if (this.rafId !== null) {
+      return;
+    }
     this.lastTimestamp = performance.now();
     const loop = (timestamp) => {
       const rawDt = (timestamp - this.lastTimestamp) / 1000;
