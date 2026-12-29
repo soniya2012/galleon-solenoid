@@ -234,44 +234,229 @@ class Game {
     this.galleon.draw(ctx);
   }
 
-  renderLevers(ctx) {
+  renderSunkenDeck(ctx) {
+    const { WIDTH, HEIGHT } = CONFIG;
+    const deckY = HEIGHT - 238;
+    const deckH = HEIGHT - deckY;
+
+    ctx.save();
+
+    // Main sunken timber deck base
+    const deckGrad = ctx.createLinearGradient(0, deckY, 0, HEIGHT);
+    deckGrad.addColorStop(0, "#1d3a45");
+    deckGrad.addColorStop(0.18, "#2a3538");
+    deckGrad.addColorStop(1, "#141d22");
+    ctx.fillStyle = deckGrad;
+    ctx.fillRect(40, deckY, WIDTH - 80, deckH);
+
+    // Horizontal deck planks
+    const plankCount = 5;
+    const plankH = deckH / plankCount;
+    for (let i = 0; i < plankCount; i++) {
+      const py = deckY + i * plankH;
+      ctx.strokeStyle = "rgba(10, 18, 24, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(40, py);
+      ctx.lineTo(WIDTH - 40, py);
+      ctx.stroke();
+
+      // Vertical plank joints staggered per row
+      const offset = (i % 2) * 90 + 130;
+      for (let x = 40 + offset; x < WIDTH - 60; x += 180) {
+        ctx.beginPath();
+        ctx.moveTo(x, py);
+        ctx.lineTo(x, py + plankH);
+        ctx.stroke();
+
+        // Nail rivets
+        ctx.fillStyle = "rgba(180, 150, 95, 0.45)";
+        ctx.beginPath();
+        ctx.arc(x - 8, py + 9, 2, 0, Math.PI * 2);
+        ctx.arc(x + 8, py + 9, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Top deck rail / brass beam
+    ctx.fillStyle = "#5a4628";
+    ctx.fillRect(36, deckY - 6, WIDTH - 72, 12);
+    ctx.strokeStyle = "#b08a46";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, deckY - 6, WIDTH - 72, 12);
+
+    // Side deck border frame
+    ctx.strokeStyle = "#3a5a68";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(40, deckY, WIDTH - 80, deckH);
+
+    ctx.restore();
+  }
+
+  renderPinLocks(ctx) {
     const { COLORS } = CONFIG;
 
     ctx.save();
     for (let i = 0; i < this.levers.length; i++) {
       const lever = this.levers[i];
       const cx = lever.x + lever.width / 2;
+      const topY = lever.y - 118;
+      const housingW = 46;
+      const housingH = 38;
 
-      // Panel base
+      // Brass lock housing
+      ctx.fillStyle = lever.active ? "#2d4c49" : "#2d3136";
+      ctx.strokeStyle = lever.active ? COLORS.win : "#8a7549";
+      ctx.lineWidth = 2;
+      ctx.fillRect(cx - housingW / 2, topY, housingW, housingH);
+      ctx.strokeRect(cx - housingW / 2, topY, housingW, housingH);
+
+      // Pin slot
+      ctx.fillStyle = "#0e151a";
+      ctx.fillRect(cx - 7, topY + 6, 14, housingH - 12);
+
+      // Moving pin-lock bolt (retracts up when energized)
+      const pinOffset = lever.active ? -10 : 4;
+      ctx.fillStyle = lever.active ? COLORS.win : "#d9b45a";
+      ctx.fillRect(cx - 5, topY + 10 + pinOffset, 10, 22);
+      ctx.strokeStyle = "#1a1f24";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 5, topY + 10 + pinOffset, 10, 22);
+
+      // Small keyhole indicator dot
+      ctx.fillStyle = lever.active ? COLORS.win : "#ff6b6b";
+      ctx.beginPath();
+      ctx.arc(cx, topY + 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  renderSolenoids(ctx) {
+    const { COLORS } = CONFIG;
+
+    ctx.save();
+    for (let i = 0; i < this.levers.length; i++) {
+      const lever = this.levers[i];
+      const cx = lever.x + lever.width / 2;
+      const topY = lever.y - 68;
+      const bodyW = 54;
+      const bodyH = 44;
+
+      // Conduit wire linking solenoid to lever
+      ctx.strokeStyle = lever.active ? COLORS.coilCyan : "#425a66";
+      ctx.lineWidth = lever.active ? 4 : 3;
+      ctx.beginPath();
+      ctx.moveTo(cx, topY + bodyH);
+      ctx.lineTo(cx, lever.y);
+      ctx.stroke();
+
+      // Conduit wire linking solenoid to pin-lock above
+      ctx.beginPath();
+      ctx.moveTo(cx, topY);
+      ctx.lineTo(cx, topY - 12);
+      ctx.stroke();
+
+      // Glow when energized
+      if (lever.active) {
+        ctx.shadowColor = COLORS.coilCyan;
+        ctx.shadowBlur = 16;
+      }
+
+      // Iron core inside solenoid
+      ctx.fillStyle = "#3c4a54";
+      ctx.fillRect(cx - bodyW / 2 - 4, topY + 12, bodyW + 8, bodyH - 24);
+
+      // Solenoid outer frame caps
+      ctx.fillStyle = "#6e5530";
+      ctx.fillRect(cx - bodyW / 2, topY, 8, bodyH);
+      ctx.fillRect(cx + bodyW / 2 - 8, topY, 8, bodyH);
+
+      // Copper coil windings
+      const coilCount = 5;
+      const coilStartX = cx - bodyW / 2 + 11;
+      const coilStep = (bodyW - 22) / (coilCount - 1);
+      for (let w = 0; w < coilCount; w++) {
+        const wx = coilStartX + w * coilStep;
+        ctx.strokeStyle = lever.active ? COLORS.coilCyan : "#c97a3e";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(wx, topY + 5);
+        ctx.lineTo(wx, topY + bodyH - 5);
+        ctx.stroke();
+      }
+
+      ctx.shadowBlur = 0;
+
+      // Center core status strip
+      ctx.fillStyle = lever.active ? COLORS.coilCyan : "#1e2e38";
+      ctx.fillRect(cx - 14, topY + bodyH / 2 - 3, 28, 6);
+    }
+    ctx.restore();
+  }
+
+  renderLevers(ctx) {
+    const { COLORS } = CONFIG;
+
+    this.renderSunkenDeck(ctx);
+    this.renderPinLocks(ctx);
+    this.renderSolenoids(ctx);
+
+    ctx.save();
+    for (let i = 0; i < this.levers.length; i++) {
+      const lever = this.levers[i];
+      const cx = lever.x + lever.width / 2;
+
+      // Brass/iron panel baseplate
       ctx.fillStyle = lever.active
-        ? "rgba(22, 66, 92, 0.92)"
-        : "rgba(10, 26, 40, 0.88)";
-      ctx.strokeStyle = lever.active ? COLORS.coilCyan : COLORS.border;
+        ? "rgba(18, 56, 78, 0.94)"
+        : "rgba(15, 29, 40, 0.92)";
+      ctx.strokeStyle = lever.active ? COLORS.coilCyan : "#8a7549";
       ctx.lineWidth = 2;
       ctx.fillRect(lever.x, lever.y, lever.width, lever.height);
       ctx.strokeRect(lever.x, lever.y, lever.width, lever.height);
 
-      // Lever slot
-      ctx.strokeStyle = "rgba(158, 194, 218, 0.35)";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(cx, lever.y + 18);
-      ctx.lineTo(cx, lever.y + lever.height - 24);
-      ctx.stroke();
+      // Corner bolts
+      ctx.fillStyle = "#b08a46";
+      const boltOffsets = [
+        [8, 8],
+        [lever.width - 8, 8],
+        [8, lever.height - 8],
+        [lever.width - 8, lever.height - 8]
+      ];
+      for (let b = 0; b < boltOffsets.length; b++) {
+        ctx.beginPath();
+        ctx.arc(
+          lever.x + boltOffsets[b][0],
+          lever.y + boltOffsets[b][1],
+          2.5,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
 
-      // Lever handle
-      const handleY = lever.active ? lever.y + 22 : lever.y + lever.height - 28;
-      ctx.fillStyle = lever.active ? COLORS.coilCyan : COLORS.muted;
-      ctx.beginPath();
-      ctx.arc(cx, handleY, 9, 0, Math.PI * 2);
-      ctx.fill();
+      // Lever slot track
+      ctx.fillStyle = "#0b141c";
+      ctx.fillRect(cx - 5, lever.y + 12, 10, lever.height - 34);
+      ctx.strokeStyle = "rgba(158, 194, 218, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cx - 5, lever.y + 12, 10, lever.height - 34);
+
+      // Lever handle knob
+      const handleY = lever.active ? lever.y + 20 : lever.y + lever.height - 28;
+      ctx.fillStyle = lever.active ? COLORS.coilCyan : "#b08a46";
+      ctx.fillRect(cx - 16, handleY - 5, 32, 10);
+      ctx.strokeStyle = lever.active ? "#d7fcff" : "#5e4621";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cx - 16, handleY - 5, 32, 10);
 
       // Label (1-6)
       ctx.fillStyle = lever.active ? COLORS.title : COLORS.text;
       ctx.font = "700 14px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(String(lever.id), cx, lever.y + lever.height - 5);
+      ctx.fillText(String(lever.id), cx, lever.y + lever.height - 4);
     }
     ctx.restore();
   }
